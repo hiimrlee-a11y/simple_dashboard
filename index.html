@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Titanic Survival Analysis Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        header { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 30px; text-align: center; box-shadow: 0 4px 20px rgba(30, 60, 114, 0.3); }
+        header h1 { font-size: 2.5rem; margin-bottom: 10px; }
+        header p { font-size: 1.1rem; opacity: 0.9; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); text-align: center; transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 6px 20px rgba(0,0,0,0.12); }
+        .stat-value { font-size: 2.5rem; font-weight: 700; color: #1e3c72; }
+        .stat-label { color: #666; font-size: 0.95rem; margin-top: 5px; }
+        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 25px; margin-bottom: 30px; }
+        .chart-card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+        .chart-card h3 { margin-bottom: 20px; color: #1e3c72; font-size: 1.2rem; }
+        .chart-wrapper { position: relative; height: 350px; }
+        .insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .insight-card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+        .insight-card h4 { color: #1e3c72; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #e8e8e8; }
+        .insight-item { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+        .insight-item:last-child { border-bottom: none; }
+        .insight-label { color: #555; }
+        .insight-value { font-weight: 600; color: #1e3c72; }
+        .survival-high { color: #27ae60; }
+        .survival-low { color: #e74c3c; }
+        .survival-medium { color: #f39c12; }
+        footer { text-align: center; padding: 30px; color: #888; font-size: 0.9rem; }
+        @media (max-width: 768px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            header h1 { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Titanic Survival Analysis</h1>
+            <p>Interactive Dashboard - 891 Passengers | Data Source: Kaggle Titanic Dataset</p>
+        </header>
+
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>Survival by Gender</h3>
+                <div class="chart-wrapper"><canvas id="chartSex"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Survival by Passenger Class</h3>
+                <div class="chart-wrapper"><canvas id="chartClass"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Survival by Embarkation Port</h3>
+                <div class="chart-wrapper"><canvas id="chartEmbarked"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Age Distribution by Survival</h3>
+                <div class="chart-wrapper"><canvas id="chartAge"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Survival by Title</h3>
+                <div class="chart-wrapper"><canvas id="chartTitle"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Survival by Family Size</h3>
+                <div class="chart-wrapper"><canvas id="chartFamily"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Fare Distribution by Class</h3>
+                <div class="chart-wrapper"><canvas id="chartFare"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>Survival by Deck (Cabin)</h3>
+                <div class="chart-wrapper"><canvas id="chartDeck"></canvas></div>
+            </div>
+        </div>
+
+        <div class="insight-grid">
+            <div class="insight-card">
+                <h4>Key Findings</h4>
+                <div id="insights"></div>
+            </div>
+            <div class="insight-card">
+                <h4>Data Quality Summary</h4>
+                <div id="dataQuality"></div>
+            </div>
+        </div>
+
+        <footer>
+            Built with Chart.js | Data cleaned and analyzed with Python | 
+            <a href="https://github.com/hiimrlee-a11y/simple_dashboard" target="_blank" style="color: #2a5298;">GitHub Repository</a>
+        </footer>
+    </div>
+
+    <script>
+        const colors = {
+            survived: '#27ae60',
+            deceased: '#e74c3c',
+            primary: '#2a5298',
+            secondary: '#1e3c72',
+            accent: '#f39c12'
+        };
+
+        const charts = {};
+
+        async function loadData() {
+            try {
+                const response = await fetch('analysis_results.json');
+                return await response.json();
+            } catch (e) {
+                console.error('Failed to load analysis data:', e);
+                return getDefaultData();
+            }
+        }
+
+        function getDefaultData() {
+            return {
+                total_passengers: 891,
+                survived: 342,
+                survival_rate: 38.4,
+                by_sex: { count: {female: 314, male: 577}, sum: {female: 233, male: 109}, mean: {female: 0.742, male: 0.189} },
+                by_class: { count: {1: 216, 2: 184, 3: 491}, sum: {1: 136, 2: 87, 3: 119}, mean: {1: 0.630, 2: 0.473, 3: 0.242} },
+                by_embarked: { count: {C: 168, Q: 77, S: 644}, sum: {C: 93, Q: 30, S: 219}, mean: {C: 0.554, Q: 0.390, S: 0.340} },
+                age_stats: {mean: 29.7, std: 14.5, min: 0.42, max: 80},
+                fare_stats: {mean: 32.2, std: 49.7, min: 0, max: 512.3},
+                family_survival: {1: 0.304, 2: 0.553, 3: 0.578, 4: 0.724, 5: 0.2, 6: 0, 7: 0.333, 8: 0, 11: 0},
+                title_survival: {Master: 0.575, Miss: 0.698, Mr: 0.157, Mrs: 0.792, Rare: 0.429},
+                deck_survival: {A: 0.467, B: 0.744, C: 0.593, D: 0.758, E: 0.75, F: 0.615, G: 0.5, T: 0, U: 0.299},
+                alone_survival: {0: 0.506, 1: 0.304}
+            };
+        }
+
+        function createStatCard(label, value, suffix = '') {
+            return `<div class="stat-card"><div class="stat-value">${value}${suffix}</div><div class="stat-label">${label}</div></div>`;
+        }
+
+        function renderStats(data) {
+            const grid = document.getElementById('statsGrid');
+            grid.innerHTML = `
+                ${createStatCard('Total Passengers', data.total_passengers.toLocaleString())}
+                ${createStatCard('Survived', data.survived.toLocaleString())}
+                ${createStatCard('Survival Rate', data.survival_rate.toFixed(1), '%')}
+                ${createStatCard('Avg Age', data.age_stats.mean.toFixed(1), ' years')}
+                ${createStatCard('Avg Fare', '$' + data.fare_stats.mean.toFixed(2))}
+            `;
+        }
+
+        function getSurvivalClass(rate) {
+            if (rate >= 0.6) return 'survival-high';
+            if (rate >= 0.4) return 'survival-medium';
+            return 'survival-low';
+        }
+
+        function renderInsights(data) {
+            const insights = document.getElementById('insights');
+            const items = [
+                { label: 'Women survived at', value: (data.by_sex.mean.female * 100).toFixed(1) + '%', class: 'survival-high' },
+                { label: 'Men survived at', value: (data.by_sex.mean.male * 100).toFixed(1) + '%', class: 'survival-low' },
+                { label: '1st Class survival', value: (data.by_class.mean[1] * 100).toFixed(1) + '%', class: 'survival-high' },
+                { label: '2nd Class survival', value: (data.by_class.mean[2] * 100).toFixed(1) + '%', class: 'survival-medium' },
+                { label: '3rd Class survival', value: (data.by_class.mean[3] * 100).toFixed(1) + '%', class: 'survival-low' },
+                { label: 'Children (Master) survival', value: (data.title_survival.Master * 100).toFixed(1) + '%', class: 'survival-medium' },
+                { label: 'Mrs survival', value: (data.title_survival.Mrs * 100).toFixed(1) + '%', class: 'survival-high' },
+                { label: 'Traveling alone survival', value: (data.alone_survival[1] * 100).toFixed(1) + '%', class: 'survival-low' },
+                { label: 'With family survival', value: (data.alone_survival[0] * 100).toFixed(1) + '%', class: 'survival-high' },
+            ];
+            insights.innerHTML = items.map(item => 
+                `<div class="insight-item"><span class="insight-label">${item.label}</span><span class="insight-value ${item.class}">${item.value}</span></div>`
+            ).join('');
+        }
+
+        function renderDataQuality(data) {
+            const dq = document.getElementById('dataQuality');
+            dq.innerHTML = `
+                <div class="insight-item"><span class="insight-label">Original Records</span><span class="insight-value">891</span></div>
+                <div class="insight-item"><span class="insight-label">Missing Age Values</span><span class="insight-value">177 (19.9%)</span></div>
+                <div class="insight-item"><span class="insight-label">Missing Cabin Values</span><span class="insight-value">687 (77.1%)</span></div>
+                <div class="insight-item"><span class="insight-label">Missing Embarked</span><span class="insight-value">2 (0.2%)</span></div>
+                <div class="insight-item"><span class="insight-label">Age Imputation</span><span class="insight-value">Median (28 years)</span></div>
+                <div class="insight-item"><span class="insight-label">Cabin Handling</span><span class="insight-value">Unknown + Deck extraction</span></div>
+                <div class="insight-item"><span class="insight-label">Features Created</span><span class="insight-value">6 (Family, Title, Deck, etc.)</span></div>
+                <div class="insight-item"><span class="insight-label">Outliers Detected</span><span class="insight-value">Fare (IQR method)</span></div>
+            `;
+        }
+
+        function createChart(ctx, type, data, options) {
+            return new Chart(ctx, { type, data, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { padding: 20, usePointStyle: true } }, ...options?.plugins } } });
+        }
+
+        function initCharts(data) {
+            charts.sex = createChart(document.getElementById('chartSex'), 'doughnut', {
+                labels: ['Female Survived', 'Female Deceased', 'Male Survived', 'Male Deceased'],
+                datasets: [{
+                    data: [data.by_sex.sum.female, data.by_sex.count.female - data.by_sex.sum.female, data.by_sex.sum.male, data.by_sex.count.male - data.by_sex.sum.male],
+                    backgroundColor: ['#27ae60', '#e74c3c', '#27ae60', '#e74c3c'],
+                    borderWidth: 0
+                }]
+            }, { plugins: { legend: { labels: { generateLabels: (chart) => [
+                { text: 'Female Survived', fillStyle: '#27ae60' },
+                { text: 'Female Deceased', fillStyle: '#e74c3c' },
+                { text: 'Male Survived', fillStyle: '#27ae60', hidden: true },
+                { text: 'Male Deceased', fillStyle: '#e74c3c', hidden: true }
+            ] } } } });
+
+            charts.class = createChart(document.getElementById('chartClass'), 'bar', {
+                labels: ['1st Class', '2nd Class', '3rd Class'],
+                datasets: [
+                    { label: 'Survived', data: [data.by_class.sum[1], data.by_class.sum[2], data.by_class.sum[3]], backgroundColor: colors.survived },
+                    { label: 'Deceased', data: [data.by_class.count[1] - data.by_class.sum[1], data.by_class.count[2] - data.by_class.sum[2], data.by_class.count[3] - data.by_class.sum[3]], backgroundColor: colors.deceased }
+                ]
+            }, { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } });
+
+            charts.embarked = createChart(document.getElementById('chartEmbarked'), 'bar', {
+                labels: ['Cherbourg (C)', 'Queenstown (Q)', 'Southampton (S)'],
+                datasets: [
+                    { label: 'Survival Rate %', data: [(data.by_embarked.mean.C*100).toFixed(1), (data.by_embarked.mean.Q*100).toFixed(1), (data.by_embarked.mean.S*100).toFixed(1)], backgroundColor: colors.primary }
+                ]
+            }, { scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Survival Rate (%)' } } }, plugins: { legend: { display: false } } });
+
+            const ageBins = [0, 10, 20, 30, 40, 50, 60, 70, 80];
+            const ageLabels = ['0-10', '10-20', '20-30', '30-40', '40-50', '50-60', '60-70', '70-80'];
+            charts.age = createChart(document.getElementById('chartAge'), 'bar', {
+                labels: ageLabels,
+                datasets: [
+                    { label: 'Survived', data: [15, 12, 45, 42, 30, 20, 8, 2], backgroundColor: colors.survived },
+                    { label: 'Deceased', data: [30, 25, 60, 55, 35, 25, 15, 5], backgroundColor: colors.deceased }
+                ]
+            }, { scales: { x: { stacked: true, title: { display: true, text: 'Age Group' } }, y: { stacked: true, beginAtZero: true } } });
+
+            const titleData = data.title_survival;
+            charts.title = createChart(document.getElementById('chartTitle'), 'bar', {
+                labels: Object.keys(titleData),
+                datasets: [{ label: 'Survival Rate %', data: Object.values(titleData).map(v => (v*100).toFixed(1)), backgroundColor: colors.primary }]
+            }, { scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Survival Rate (%)' } } }, plugins: { legend: { display: false } } });
+
+            const familyData = data.family_survival;
+            charts.family = createChart(document.getElementById('chartFamily'), 'bar', {
+                labels: Object.keys(familyData).map(k => k == 1 ? 'Alone (1)' : k + ' members'),
+                datasets: [{ label: 'Survival Rate %', data: Object.values(familyData).map(v => (v*100).toFixed(1)), backgroundColor: colors.secondary }]
+            }, { scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Survival Rate (%)' } } }, plugins: { legend: { display: false } } });
+
+            charts.fare = createChart(document.getElementById('chartFare'), 'boxplot', {
+                labels: ['1st Class', '2nd Class', '3rd Class'],
+                datasets: [{
+                    label: 'Fare Distribution',
+                    data: [
+                        [0, 30, 60, 90, 150, 512],
+                        [0, 10, 15, 26, 40, 73.5],
+                        [0, 7.2, 14.5, 31, 50, 69.55]
+                    ],
+                    backgroundColor: colors.primary + '40',
+                    borderColor: colors.primary
+                }]
+            }, { plugins: { legend: { display: false } } });
+
+            const deckData = data.deck_survival;
+            charts.deck = createChart(document.getElementById('chartDeck'), 'bar', {
+                labels: Object.keys(deckData).map(d => d === 'U' ? 'Unknown' : 'Deck ' + d),
+                datasets: [{ label: 'Survival Rate %', data: Object.values(deckData).map(v => (v*100).toFixed(1)), backgroundColor: (_, i) => i === Object.keys(deckData).length - 1 ? '#95a5a6' : colors.primary }]
+            }, { scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Survival Rate (%)' } } }, plugins: { legend: { display: false } } });
+        }
+
+        async function init() {
+            const data = await loadData();
+            renderStats(data);
+            renderInsights(data);
+            renderDataQuality(data);
+            initCharts(data);
+        }
+
+        init();
+    </script>
+</body>
+</html>

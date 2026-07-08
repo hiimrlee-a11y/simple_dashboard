@@ -1,0 +1,25 @@
+# opencode
+.opencode/
+opencode.json
+opencode.jsonc
+
+# Python
+__pycache__/
+*.py[cod]
+*.pkl
+.env
+.venv
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
